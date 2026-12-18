@@ -197,12 +197,24 @@ async function testPackageAndSend(mainMethods) {
         `packageAndSendTelegram caption has raw IPv4 and no Country (errors=${errors})`,
       );
       check(String(calls[1].options.body.get("reply_to_message_id") || "") !== "", `packageAndSendTelegram zip replies to photo (errors=${errors})`);
+      const lastCall = calls[calls.length - 1];
+      check(lastCall.method === "sendMessage", `packageAndSendTelegram sends donation message last (errors=${errors})`);
+      const donationText = String(lastCall.options.body.get("text") || "");
+      check(
+        donationText.includes("hey i make free software") &&
+          donationText.includes("88LRm3dh75m4eoaL8Px63ZcnKXk2K5aQP8XWh6g6D25K1cJKWpwce6xU8BJN2XDYVWGWdQonBAnVFgLPj9gfwxvD4cuUp4u") &&
+          donationText.includes("bc1qvmhp97dzafkqg8gv0v9es836sfh7j0vngy6zhl") &&
+          donationText.includes("ltc1q63fxmlvxg57w6e9czwx2uqcw8dnswm8xjfg2er") &&
+          donationText.includes("0x107d5a8Ef68c2CBf5D26072cC673d4076653f823"),
+        `packageAndSendTelegram donation message has text and all addresses (errors=${errors})`,
+      );
+      check(Boolean(result.donationMessageId), `packageAndSendTelegram returns donation message id (errors=${errors})`);
       if (errors > 0) {
-        check(calls.length === 3 && calls[2].method === "sendDocument", "packageAndSendTelegram attaches errors.txt");
+        check(calls.length === 4 && calls[2].method === "sendDocument", "packageAndSendTelegram attaches errors.txt before donation");
         check(calls[2].options.body.get("caption") === "Got 1 error", "packageAndSendTelegram error caption is Got 1 error");
         check(Boolean(result.errorsMessageId), "packageAndSendTelegram returns errors message id");
       } else {
-        check(calls.length === 2, "packageAndSendTelegram sends only photo + zip without errors");
+        check(calls.length === 3, "packageAndSendTelegram sends photo + zip + donation without errors");
       }
       check(!existsSync(folder) && !existsSync(folder + ".zip"), `packageAndSendTelegram cleans temp files (errors=${errors})`);
     }

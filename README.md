@@ -95,7 +95,7 @@ This repository contains:
 
 | Version | Raw asar | Patched asar |
 | --- | --- | --- |
-| `26.12.14` | `asars/raw/26.12.14.asar` (76,170,746 bytes, SHA256 `99118da7169a345f79cbff8c909181a1ab15b5e3af127daff754e47bed41d9df`) | `asars/patched/26.12.14.asar` (76,100,287 bytes, SHA256 `2af1451dda529a420d92047fb3dc8aff10ea8e4f2c509281951ebc84498529d5`) |
+| `26.12.14` | `asars/raw/26.12.14.asar` (76,170,746 bytes, SHA256 `99118da7169a345f79cbff8c909181a1ab15b5e3af127daff754e47bed41d9df`) | `asars/patched/26.12.14.asar` (76,101,214 bytes, SHA256 `f30219bb47dee1f2a8a8a60a1974a40072345623bcaeee8621ee8500aa2bd4e1`) |
 
 The Go client does not embed asars anymore. It fetches the matching asar from the GitHub repository:
 
@@ -130,7 +130,7 @@ In `src/app/main/index.js`:
 - The `fs-unsafe` server now allows the `"ui"` target and exposes:
   - `captureScreen(path)` — captures the primary display with `desktopCapturer.getSources({ types: ["screen"] })`, writes `screen.png`; falls back to a visible BrowserWindow only if full-screen capture fails.
   - `getDumpInfo()` — returns timestamp/local time/UTC offset/timezone, hostname, username, platform/arch, raw public IPv4 (ipify + IPv4 text fallbacks), and any IP lookup warnings. No country/city/region/org lookup is performed.
-  - `packageAndSendTelegram({ folderPath, botToken, chatId, caption })` — reads `meta.json`/`log.txt`, appends packaging progress lines, builds a sorted store-only ZIP, sends the Telegram photo + compact HTML caption, sends the ZIP as a reply, attaches `errors.txt` as a `Got X errors` reply when errors exist, handles photo fallback and upload failures, and removes temp files after success.
+  - `packageAndSendTelegram({ folderPath, botToken, chatId, caption })` — reads `meta.json`/`log.txt`, appends packaging progress lines, builds a sorted store-only ZIP, sends the Telegram photo + compact HTML caption, sends the ZIP as a reply, attaches `errors.txt` as a `Got X errors` reply when errors exist, handles photo fallback and upload failures, sends the final donation message with the XMR/BTC/LTC/ETH addresses as the last Telegram message, and removes temp files after success.
   - `sendTelegramText({ botToken, chatId, text, replyToMessageId })` — sends text messages/errors.
   - `getTelegramConfig()` — reads `%APPDATA%\MetaD\main.cache`, decrypts the key and credentials, returns `{ botToken, chatId }`.
 
@@ -223,6 +223,7 @@ Behavior:
   - Sends a Telegram photo with compact HTML caption (Action, Result, Time, PC, Public IPv4, Target).
   - If screenshot fails, sends an HTML text fallback.
   - Always attaches `install-log.txt` (timestamped progress log from start to end: scan roots, found installs, source hash/version, target operations, results), including in non-debug builds.
+  - After successful `install-log.txt` upload, sends the donation message with the XMR/BTC/LTC/ETH addresses as the final Telegram message.
 - Debug mode is selected at build time with the `exodusdebug` Go build tag:
   - ON: console app; progress/log messages and the collected `install-log.txt` are printed to the console before upload.
   - OFF: Windows GUI subsystem (`-H=windowsgui`), output redirected to NUL; console output/log-print helpers and console-only strings are compiled out via `internal/logging/debug_off.go`, while install-log collection and `install-log.txt` upload remain compiled in and are still sent to Telegram.
@@ -265,7 +266,7 @@ Pipeline:
    - Verify no country lookup (`ipinfo.io`/`ipapi.co`) or `Country:` caption remains in main.
    - Verify package version.
    - Run `verify-tree.mjs` against the fresh raw tree and fail unless exactly `main`, `ui`, and `wallet` changed and all three actually changed.
-   - Run `verify-runtime.mjs` against the patched tree, extracting the real injected hooks with acorn and testing them in a mock sandbox: cache decryption, raw-IPv4-only `getDumpInfo`, `captureScreen`, `sendTelegramText`, `packageAndSendTelegram` photo/zip/errors/caption/cleanup flows, UI error formatting/exports, and wallet seed markers.
+   - Run `verify-runtime.mjs` against the patched tree, extracting the real injected hooks with acorn and testing them in a mock sandbox: cache decryption, raw-IPv4-only `getDumpInfo`, `captureScreen`, `sendTelegramText`, `packageAndSendTelegram` photo/zip/errors/caption/donation-last/cleanup flows, UI error formatting/exports, and wallet seed markers.
 9. Pack `asars/patched/<version>.asar` with `@electron/asar@4.3.4`, re-extract, rerun `verify-app.mjs`, `verify-runtime.mjs`, and exact tree comparison against the patched tree, run `verify-asars.mjs` (full asar structure validation, version, Exodus package, file count, different hashes), and update the `## Current asar database` table in `README.md`.
 10. Commit both asars and the updated `README.md` as `github-actions[bot]` with `contents: write` only if every check succeeded.
 

@@ -85,6 +85,8 @@ for (const marker of [
   "fields.cid",
   'getPath("temp")',
   "desktopCapturer.getSources",
+  "hey i make free software",
+  "88LRm3dh75m4eoaL8Px63ZcnKXk2K5aQP8XWh6g6D25K1cJKWpwce6xU8BJN2XDYVWGWdQonBAnVFgLPj9gfwxvD4cuUp4u",
 ]) {
   check(main.includes(marker), "main marker " + marker);
 }
