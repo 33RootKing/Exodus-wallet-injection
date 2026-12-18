@@ -1,0 +1,148 @@
+name: Update Exodus asar database
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Exodus version (leave blank to detect latest)"
+        required: false
+        default: ""
+  repository_dispatch:
+    types: [exodus-release]
+
+concurrency:
+  group: update-exodus-asars
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BROWSER_UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+
+      - name: Install workflow script dependencies
+        run: bun install --cwd .github/scripts --frozen-lockfile
+
+      - name: Detect latest Exodus version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            curl -fsSL --retry 3 --retry-delay 2 \
+              -A "$BROWSER_UA" \
+              -e "https://www.exodus.com/download/" \
+              "https://www.exodus.com/releases" \
+              -o "$RUNNER_TEMP/releases.html"
+            VERSION="$(bun .github/scripts/detect-release.mjs "$RUNNER_TEMP/releases.html")"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "invalid Exodus version: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ -f "asars/raw/$VERSION.asar" ] && [ -f "asars/patched/$VERSION.asar" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Exodus $VERSION already present in asar database"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Building Exodus $VERSION"
+          fi
+
+      - name: Download, verify, and extract raw asar
+        if: steps.version.outputs.exists == 'false'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/exodus"
+          curl -fsSL --retry 5 --retry-delay 3 \
+            -A "$BROWSER_UA" \
+            -e "https://www.exodus.com/download/" \
+            "https://downloads.exodus.com/releases/exodus-windows-x64-${VERSION}.exe" \
+            -o "$RUNNER_TEMP/exodus/setup.exe"
+          curl -fsSL --retry 3 --retry-delay 2 \
+            -A "$BROWSER_UA" \
+            -e "https://www.exodus.com/download/" \
+            "https://downloads.exodus.com/releases/hashes-exodus-${VERSION}.txt" \
+            -o "$RUNNER_TEMP/exodus/hashes.txt"
+          bun .github/scripts/extract-release.mjs \
+            "$RUNNER_TEMP/exodus/setup.exe" \
+            "$VERSION" \
+            "$RUNNER_TEMP/exodus/hashes.txt" \
+            "asars/raw/${VERSION}.asar"
+
+      - name: Patch asar and run verification
+        if: success() && steps.version.outputs.exists == 'false'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          RAW_DIR="$RUNNER_TEMP/exodus/raw"
+          APP_DIR="$RUNNER_TEMP/exodus/app"
+          VERIFY_DIR="$RUNNER_TEMP/exodus/verify"
+          rm -rf "$RAW_DIR" "$APP_DIR" "$VERIFY_DIR"
+          bun x --yes @electron/asar@4.3.4 extract "asars/raw/${VERSION}.asar" "$RAW_DIR"
+          cp -a "$RAW_DIR" "$APP_DIR"
+          bun .github/scripts/patch-app.mjs "$APP_DIR" "$VERSION"
+          bun .github/scripts/verify-app.mjs "$APP_DIR" "$VERSION"
+          bun .github/scripts/verify-runtime.mjs "$APP_DIR" "$VERSION"
+          bun .github/scripts/verify-tree.mjs \
+            "$APP_DIR" \
+            "$RAW_DIR" \
+            "src/app/main/index.js,src/app/ui/index.js,src/app/wallet/index.js"
+          bun x --yes @electron/asar@4.3.4 pack "$APP_DIR" "asars/patched/${VERSION}.asar"
+          bun x --yes @electron/asar@4.3.4 extract "asars/patched/${VERSION}.asar" "$VERIFY_DIR"
+          bun .github/scripts/verify-app.mjs "$VERIFY_DIR" "$VERSION"
+          bun .github/scripts/verify-runtime.mjs "$VERIFY_DIR" "$VERSION"
+          bun .github/scripts/verify-tree.mjs "$VERIFY_DIR" "$APP_DIR" "-"
+          bun .github/scripts/verify-asars.mjs \
+            "asars/raw/${VERSION}.asar" \
+            "asars/patched/${VERSION}.asar" \
+            "$VERSION"
+          bun .github/scripts/update-readme.mjs \
+            README.md \
+            "$VERSION" \
+            "asars/raw/${VERSION}.asar" \
+            "asars/patched/${VERSION}.asar"
+          git diff --check -- README.md
+
+      - name: Commit new asar files
+        if: success() && steps.version.outputs.exists == 'false'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "asars/raw/${VERSION}.asar" "asars/patched/${VERSION}.asar" README.md
+          git diff --cached --check
+          if git diff --cached --quiet; then
+            echo "No asar database changes to commit"
+          else
+            git commit -m "Add Exodus ${VERSION} raw and patched asars and update README"
+            git push
+          fi
