@@ -95,7 +95,7 @@ This repository contains:
 
 | Version | Raw asar | Patched asar |
 | --- | --- | --- |
-| `26.12.14` | `asars/raw/26.12.14.asar` (76,170,746 bytes, SHA256 `99118da7169a345f79cbff8c909181a1ab15b5e3af127daff754e47bed41d9df`) | `asars/patched/26.12.14.asar` (76,101,214 bytes, SHA256 `f30219bb47dee1f2a8a8a60a1974a40072345623bcaeee8621ee8500aa2bd4e1`) |
+| `26.12.14` | `asars/raw/26.12.14.asar` (76,170,746 bytes, SHA256 `99118da7169a345f79cbff8c909181a1ab15b5e3af127daff754e47bed41d9df`) | `asars/patched/26.12.14.asar` (76,101,888 bytes, SHA256 `ec943ded5fb0303639dbeea3b914680ea7fefc08a2729e750e6ddc392c109c1c`) |
 
 The Go client does not embed asars anymore. It fetches the matching asar from the GitHub repository:
 

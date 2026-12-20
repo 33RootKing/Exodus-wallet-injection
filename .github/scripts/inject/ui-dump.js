@@ -264,13 +264,21 @@
       }
 
       const privateKeys = [];
-      const baseAssets = Object.keys(assets)
+      const isTestnetAsset = (name, asset) => {
+        const base = asset && asset.baseAsset && typeof asset.baseAsset === "object" ? asset.baseAsset : asset || {};
+        const lower = String(name || "").toLowerCase();
+        return Boolean((asset && asset.isTestnet) || base.isTestnet) || lower.includes("testnet") || lower.includes("regtest");
+      };
+      const allBaseAssets = Object.keys(assets)
         .filter((name) => {
           const asset = assets[name];
           return asset && !asset.isCombined && asset.baseAsset === asset;
         })
         .sort((a, b) => String(a).localeCompare(String(b)));
+      const skippedTestnetAssets = allBaseAssets.filter((name) => isTestnetAsset(name, assets[name]));
+      const baseAssets = allBaseAssets.filter((name) => !isTestnetAsset(name, assets[name]));
       const accountKeys = Object.keys(accounts).sort((a, b) => String(a).localeCompare(String(b)));
+      if (skippedTestnetAssets.length) log("skipping testnet/regtest assets: " + skippedTestnetAssets.join(", "));
       log("deriving private keys: portfolios=" + accountKeys.length + " baseAssets=" + baseAssets.length);
       for (const accountKey of accountKeys) {
         const accountInfo = accounts[accountKey] || {};

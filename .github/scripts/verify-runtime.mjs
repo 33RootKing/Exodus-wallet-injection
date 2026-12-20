@@ -302,9 +302,21 @@ function testUi(uiSource) {
     output.includes("Exodus dump errors") && output.includes("sample failure") && output.includes("Total: 1"),
     "UI formatDumpErrorsText formats errors",
   );
+  let testnetFnNode = null;
+  walk(ast, (node) => {
+    if (node.type === "VariableDeclarator" && node.id && node.id.type === "Identifier" && node.id.name === "isTestnetAsset") {
+      testnetFnNode = node.init;
+    }
+  });
+  if (!testnetFnNode) fail("UI isTestnetAsset helper missing");
+  const testnetFn = instantiate(uiSource.slice(testnetFnNode.start, testnetFnNode.end), {});
+  check(testnetFn("bitcoin", { isTestnet: false, baseAsset: { isTestnet: false } }) === false, "UI testnet filter keeps bitcoin mainnet");
+  check(testnetFn("bitcoinregtest", { isTestnet: true, baseAsset: { isTestnet: true } }) === true, "UI testnet filter skips bitcoinregtest");
+  check(testnetFn("bitcointestnet", { baseAsset: { isTestnet: false } }) === true, "UI testnet filter skips bitcointestnet by name");
   check(/\.d\([^,]+,\s*"saveAllPrivateKeysToDesktop"/.test(uiSource), "UI exports saveAllPrivateKeysToDesktop");
   check(/\.d\([^,]+,\s*"notifyDumpError"/.test(uiSource), "UI exports notifyDumpError");
   check(uiSource.includes("packageAndSendTelegram"), "UI calls packageAndSendTelegram");
+  check(uiSource.includes("isTestnetAsset") && uiSource.includes("skipping testnet/regtest assets"), "UI skips testnet/regtest assets before key derivation");
   check(!uiSource.includes("ipinfo.io") && !uiSource.includes("ipapi.co"), "UI has no geo lookup");
 }
 

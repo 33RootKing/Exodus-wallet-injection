@@ -66,6 +66,8 @@ for (const marker of [
   "packageAndSendTelegram",
   "getRawSeedErrors",
   "saveAllPrivateKeysToDesktop().catch",
+  "isTestnetAsset",
+  "skipping testnet/regtest assets",
 ]) {
   check(ui.includes(marker), "UI marker " + marker);
 }
